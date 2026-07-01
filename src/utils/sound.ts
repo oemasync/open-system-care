@@ -174,7 +174,7 @@ export const playSound = (type: SoundType, enabled: boolean = true): void => {
     }, 1000);
   } catch (error) {
     // Silently fail if audio cannot be played
-    console.warn("Could not play sound:", error);
+    console.warn("Could not play sound:", error); // eslint-disable-line no-console
   }
 };
 

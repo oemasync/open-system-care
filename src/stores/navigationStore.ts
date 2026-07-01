@@ -141,7 +141,7 @@ export const useNavigationStore = create<NavigationState>()(
 
         // Don't navigate if module is disabled
         if (!state.moduleConfigs[module]?.isEnabled) {
-          console.warn(`Module ${module} is disabled`);
+          console.warn(`Module ${module} is disabled`); // eslint-disable-line no-console
           return;
         }
 
