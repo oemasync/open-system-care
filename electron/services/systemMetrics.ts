@@ -1,5 +1,7 @@
 import * as os from "os";
 import si from "systeminformation";
+
+type FsSizeData = Awaited<ReturnType<typeof si.fsSize>>[number];
 import { CONSTANTS } from "../constants";
 import { auditLogger } from "./auditLogger";
 
@@ -82,7 +84,7 @@ export class SystemMetricsService {
     const cached = this.cache.get(key);
 
     if (cached && Date.now() - cached.timestamp < this.CACHE_TTL) {
-      return cached.value;
+      return cached.value as T;
     }
 
     const value = await compute();
@@ -157,7 +159,7 @@ export class SystemMetricsService {
       ]);
 
       const cpuInfo = os.cpus()[0];
-      const drives = fsSize.map((drive: Systeminformation.FsSizeData) => ({
+      const drives = fsSize.map((drive: FsSizeData) => ({
         letter: drive.fs,
         label: drive.fs,
         total: drive.size,

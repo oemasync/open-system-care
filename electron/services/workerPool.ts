@@ -151,11 +151,11 @@ export class WorkerPool {
 
     const taskId = `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 
-    return new Promise((resolve, reject) => {
+    return new Promise<R>((resolve, reject) => {
       const task = {
         id: taskId,
-        data,
-        resolve,
+        data: data as unknown,
+        resolve: (value: unknown) => resolve(value as R),
         reject,
         timestamp: Date.now(),
       };
@@ -219,7 +219,7 @@ export class WorkerPool {
           })
           .catch((error) => {
             errors[i + index] = error;
-            results[i + index] = null as unknown;
+            results[i + index] = null as unknown as R;
           }),
       );
 

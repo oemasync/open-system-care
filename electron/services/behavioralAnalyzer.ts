@@ -1,4 +1,6 @@
 import si from "systeminformation";
+
+type ProcessData = Awaited<ReturnType<typeof si.processes>>["list"][number];
 import { auditLogger } from "./auditLogger";
 
 export interface ProcessBehavior {
@@ -141,7 +143,7 @@ export class BehavioralAnalyzer {
   /**
    * Update behavior history for a process
    */
-  private updateHistory(behavior: ProcessBehavior, proc: Systeminformation.ProcessesProcessData): void {
+  private updateHistory(behavior: ProcessBehavior, proc: ProcessData): void {
     // CPU history
     behavior.cpuHistory.push(proc.cpu);
     if (behavior.cpuHistory.length > this.HISTORY_LENGTH) {

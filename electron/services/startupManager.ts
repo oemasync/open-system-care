@@ -334,8 +334,9 @@ export class StartupManagerService {
    */
   private extractPublisherFromPlist(plistInfo: Record<string, string | number | boolean | undefined>): string {
     // Try to extract from various plist fields
-    if (plistInfo.CFBundleIdentifier) {
-      const parts = plistInfo.CFBundleIdentifier.split(".");
+    const bundleId = plistInfo.CFBundleIdentifier;
+    if (typeof bundleId === "string" && bundleId) {
+      const parts = bundleId.split(".");
       if (parts.length > 1) {
         return parts[1]; // Usually the company name (com.company.app)
       }

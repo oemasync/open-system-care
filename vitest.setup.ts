@@ -96,11 +96,18 @@ vi.mock("fs/promises", () => ({
   open: vi.fn(),
 }));
 
-// Mock child_process
+// Mock child_process — exec honours the callback so promisify(exec) resolves
 vi.mock("child_process", () => ({
-  exec: vi.fn(),
+  exec: vi.fn(
+    (
+      _command: string,
+      callback?: (error: Error | null, stdout: string, stderr: string) => void,
+    ) => {
+      if (callback) callback(null, "", "");
+    },
+  ),
   spawn: vi.fn(),
-  execSync: vi.fn(),
+  execSync: vi.fn(() => ""),
 }));
 
 // Global test utilities

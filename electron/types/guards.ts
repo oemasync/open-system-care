@@ -2,13 +2,16 @@ import type { ScanResult } from "../services/junkFileScanner";
 import type { SystemMetrics } from "../services/systemMetrics";
 import type { ProcessInfo } from "../services/ramOptimizer";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
 /**
  * Type guard for ScanResult
  */
 export function isValidScanResult(obj: unknown): obj is ScanResult {
   return (
-    obj &&
-    typeof obj === "object" &&
+    isRecord(obj) &&
     Array.isArray(obj.files) &&
     typeof obj.totalSize === "number" &&
     obj.totalSize >= 0
@@ -19,17 +22,19 @@ export function isValidScanResult(obj: unknown): obj is ScanResult {
  * Type guard for SystemMetrics
  */
 export function isValidSystemMetrics(obj: unknown): obj is SystemMetrics {
+  if (!isRecord(obj)) return false;
+  const cpu = isRecord(obj.cpu) ? obj.cpu : null;
+  const memory = isRecord(obj.memory) ? obj.memory : null;
+  const disk = isRecord(obj.disk) ? obj.disk : null;
   return (
-    obj &&
-    typeof obj === "object" &&
-    obj.cpu &&
-    typeof obj.cpu.usage === "number" &&
-    obj.memory &&
-    typeof obj.memory.total === "number" &&
-    obj.memory.total > 0 &&
-    obj.disk &&
-    typeof obj.disk.total === "number" &&
-    obj.disk.total > 0
+    cpu !== null &&
+    typeof cpu.usage === "number" &&
+    memory !== null &&
+    typeof memory.total === "number" &&
+    memory.total > 0 &&
+    disk !== null &&
+    typeof disk.total === "number" &&
+    disk.total > 0
   );
 }
 
@@ -41,6 +46,7 @@ export function isValidProcessInfoArray(obj: unknown): obj is ProcessInfo[] {
     Array.isArray(obj) &&
     obj.every(
       (p) =>
+        isRecord(p) &&
         typeof p.pid === "number" &&
         typeof p.name === "string" &&
         typeof p.memory === "number",
