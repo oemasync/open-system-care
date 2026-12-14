@@ -1,6 +1,6 @@
 import * as fs from "fs/promises";
 import * as path from "path";
-import { app, shell, dialog } from "electron";
+import { shell, dialog } from "electron";
 import * as os from "os";
 import { CONSTANTS } from "../constants";
 import { formatBytes } from "../utils/formatters";
@@ -91,7 +91,7 @@ export class JunkFileScanner {
     }
   }
 
-  private junkPatterns = [
+  private readonly junkPatterns = [
     // Temp files
     { pattern: path.join(os.tmpdir(), "*"), category: "temp" as const },
     { pattern: path.join(os.tmpdir(), "**", "*"), category: "temp" as const },
@@ -163,7 +163,7 @@ export class JunkFileScanner {
     },
   ];
 
-  private excludedPaths = [
+  private readonly excludedPaths = [
     "System32",
     "SysWOW64",
     "Windows",
@@ -267,13 +267,13 @@ export class JunkFileScanner {
                 lastModified: stats.mtime,
               });
             }
-          } catch (error) {
+          } catch {
             // Skip files we can't stat
             continue;
           }
         }
       }
-    } catch (error) {
+    } catch {
       // Directory might not exist or be accessible
     }
 
@@ -287,7 +287,8 @@ export class JunkFileScanner {
     filePaths: string[],
     options: { useTrash?: boolean; skipConfirmation?: boolean } = {},
   ): Promise<{ success: boolean; freedSpace: number; errors: string[] }> {
-    const { useTrash = true, skipConfirmation = false } = options;
+    let { useTrash = true } = options;
+    const { skipConfirmation = false } = options;
     const errors: string[] = [];
 
     // Validate input
@@ -337,7 +338,7 @@ export class JunkFileScanner {
         return { success: false, freedSpace: 0, errors: ["User cancelled"] };
       }
       // Update useTrash based on user choice
-      const shouldUseTrash = action === "trash";
+      useTrash = action === "trash";
     }
 
     // Perform deletion

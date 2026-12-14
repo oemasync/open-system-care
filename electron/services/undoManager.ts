@@ -25,15 +25,21 @@ export interface SerializedAction {
 export class UndoManager {
   private actions: UndoableAction[] = [];
   private redoStack: UndoableAction[] = [];
-  private maxHistory = 50;
-  private persistencePath: string;
+  private readonly maxHistory = 50;
+  private readonly persistencePath: string;
+  private initialization: Promise<void> | null = null;
 
   constructor() {
     this.persistencePath = path.join(
       app.getPath("userData"),
       "undo-history.json",
     );
-    this.loadHistory();
+  }
+
+  /** Lazily load persisted history; called by every public operation. */
+  private ensureInitialized(): Promise<void> {
+    this.initialization ??= this.loadHistory();
+    return this.initialization;
   }
 
   /**
@@ -47,10 +53,11 @@ export class UndoManager {
     redo: () => Promise<void>,
     metadata: Record<string, unknown> = {},
   ): Promise<T> {
+    await this.ensureInitialized();
     const result = await action();
 
     const undoableAction: UndoableAction = {
-      id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
       timestamp: Date.now(),
       description,
       module,
@@ -90,6 +97,7 @@ export class UndoManager {
     action?: UndoableAction;
     message: string;
   }> {
+    await this.ensureInitialized();
     const action = this.actions.pop();
 
     if (!action) {
@@ -146,6 +154,7 @@ export class UndoManager {
     action?: UndoableAction;
     message: string;
   }> {
+    await this.ensureInitialized();
     const action = this.redoStack.pop();
 
     if (!action) {
@@ -198,6 +207,7 @@ export class UndoManager {
    * Check if there are actions that can be undone
    */
   canUndo(): boolean {
+    void this.ensureInitialized();
     return this.actions.length > 0;
   }
 
@@ -205,6 +215,7 @@ export class UndoManager {
    * Check if there are actions that can be redone
    */
   canRedo(): boolean {
+    void this.ensureInitialized();
     return this.redoStack.length > 0;
   }
 
@@ -212,6 +223,7 @@ export class UndoManager {
    * Get the list of undoable actions
    */
   getUndoStack(): SerializedAction[] {
+    void this.ensureInitialized();
     return this.actions.map((a) => this.serializeAction(a));
   }
 
@@ -219,6 +231,7 @@ export class UndoManager {
    * Get the list of redoable actions
    */
   getRedoStack(): SerializedAction[] {
+    void this.ensureInitialized();
     return this.redoStack.map((a) => this.serializeAction(a));
   }
 
@@ -226,6 +239,7 @@ export class UndoManager {
    * Clear all history
    */
   async clearHistory(): Promise<void> {
+    await this.ensureInitialized();
     this.actions = [];
     this.redoStack = [];
     await this.saveHistory();
@@ -237,6 +251,7 @@ export class UndoManager {
    * Get the most recent actions
    */
   getRecentActions(count = 10): SerializedAction[] {
+    void this.ensureInitialized();
     return this.actions
       .slice(-count)
       .reverse()

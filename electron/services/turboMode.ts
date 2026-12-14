@@ -1,6 +1,5 @@
 import { exec } from "child_process";
 import { promisify } from "util";
-import * as os from "os";
 import { ramOptimizerService } from "./ramOptimizer";
 import { junkFileScanner } from "./junkFileScanner";
 
@@ -17,7 +16,7 @@ export interface TurboModeResult {
 export class TurboModeService {
   private isActive = false;
   private originalPowerPlan: string | null = null;
-  private originalProcesses: number[] = [];
+  private readonly originalProcesses: number[] = [];
 
   async enable(): Promise<TurboModeResult> {
     const optimizations: string[] = [];

@@ -22,12 +22,12 @@ export interface LargeFileScanResult {
 }
 
 export class LargeFileFinderService {
-  private minSizeMB = 100; // Default 100MB minimum
-  private maxDepth = 5;
-  private maxFiles = 1000; // Limit to prevent memory issues
+  private readonly minSizeMB = 100; // Default 100MB minimum
+  private readonly maxDepth = 5;
+  private readonly maxFiles = 1000; // Limit to prevent memory issues
   private scannedCount = 0;
 
-  private excludedPaths = [
+  private readonly excludedPaths = [
     "Windows",
     "Program Files",
     "Program Files (x86)",
@@ -39,7 +39,7 @@ export class LargeFileFinderService {
     "Recovery",
   ];
 
-  private scanPaths: string[] = [];
+  private readonly scanPaths: string[];
 
   constructor() {
     // Set default scan paths based on OS
@@ -116,78 +116,74 @@ export class LargeFileFinderService {
     onProgress: ((progress: number, currentFile: string) => void) | undefined,
     totalPaths: number,
   ): Promise<void> {
+    void totalPaths;
     if (depth > this.maxDepth || files.length >= this.maxFiles) {
       return;
     }
-
-    // Check if path is excluded
     if (this.excludedPaths.some((excluded) => dirPath.includes(excluded))) {
       return;
     }
 
+    let entries;
     try {
-      const entries = await fs.readdir(dirPath, { withFileTypes: true });
-
-      for (const entry of entries) {
-        const fullPath = path.join(dirPath, entry.name);
-
-        if (entry.isDirectory()) {
-          await this.scanDirectory(
-            fullPath,
-            minSize,
-            targetExtensions,
-            files,
-            depth + 1,
-            onProgress,
-            totalPaths,
-          );
-        } else if (entry.isFile()) {
-          this.scannedCount++;
-
-          try {
-            const stats = await fs.stat(fullPath);
-
-            // Check if file is large enough
-            if (stats.size < minSize) {
-              continue;
-            }
-
-            // Check extension if specified
-            const extension = path.extname(entry.name).toLowerCase();
-            if (targetExtensions && targetExtensions.length > 0) {
-              if (!targetExtensions.includes(extension)) {
-                continue;
-              }
-            }
-
-            files.push({
-              path: fullPath,
-              size: stats.size,
-              name: entry.name,
-              extension,
-              lastAccessed: stats.atime,
-            });
-
-            // Report progress every 100 files
-            if (this.scannedCount % 100 === 0 && onProgress) {
-              const progress = Math.min(
-                95,
-                Math.round((this.scannedCount / 5000) * 100),
-              );
-              onProgress(progress, entry.name);
-            }
-          } catch {
-            // Skip files we can't access
-          }
-        }
-
-        // Stop if we hit the limit
-        if (files.length >= this.maxFiles) {
-          break;
-        }
-      }
+      entries = await fs.readdir(dirPath, { withFileTypes: true });
     } catch {
       // Directory might not exist or be accessible
+      return;
+    }
+
+    for (const entry of entries) {
+      const fullPath = path.join(dirPath, entry.name);
+      if (entry.isDirectory()) {
+        await this.scanDirectory(fullPath, minSize, targetExtensions, files, depth + 1, onProgress, totalPaths);
+      } else if (entry.isFile()) {
+        await this.considerFile(fullPath, entry.name, minSize, targetExtensions, files, onProgress);
+      }
+      if (files.length >= this.maxFiles) {
+        break;
+      }
+    }
+  }
+
+  private async considerFile(
+    fullPath: string,
+    name: string,
+    minSize: number,
+    targetExtensions: string[] | undefined,
+    files: LargeFile[],
+    onProgress: ((progress: number, currentFile: string) => void) | undefined,
+  ): Promise<void> {
+    this.scannedCount++;
+
+    let stats;
+    try {
+      stats = await fs.stat(fullPath);
+    } catch {
+      // Skip files we can't access
+      return;
+    }
+
+    if (stats.size < minSize) {
+      return;
+    }
+
+    const extension = path.extname(name).toLowerCase();
+    if (targetExtensions && targetExtensions.length > 0 && !targetExtensions.includes(extension)) {
+      return;
+    }
+
+    files.push({
+      path: fullPath,
+      size: stats.size,
+      name,
+      extension,
+      lastAccessed: stats.atime,
+    });
+
+    // Report progress every 100 files
+    if (this.scannedCount % 100 === 0 && onProgress) {
+      const progress = Math.min(95, Math.round((this.scannedCount / 5000) * 100));
+      onProgress(progress, name);
     }
   }
 
@@ -330,7 +326,7 @@ export class LargeFileFinderService {
         canPreview: false,
         metadata,
       };
-    } catch (error) {
+    } catch {
       return {
         type: "binary",
         preview: "Unable to preview file",

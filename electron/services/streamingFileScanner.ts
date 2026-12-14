@@ -2,7 +2,6 @@ import * as fs from "fs";
 import * as path from "path";
 import { Readable } from "stream";
 import { auditLogger } from "./auditLogger";
-import { formatBytes } from "../utils/formatters";
 
 export interface FileInfo {
   path: string;
@@ -37,7 +36,7 @@ export interface ScanStats {
  * Uses generators and streams to keep memory usage low
  */
 export class StreamingFileScanner {
-  private defaultOptions: Required<StreamScanOptions> = {
+  private readonly defaultOptions: Required<StreamScanOptions> = {
     minSize: 0,
     maxDepth: 10,
     extensions: [],
@@ -60,64 +59,74 @@ export class StreamingFileScanner {
     if (currentDepth > opts.maxDepth) {
       return;
     }
-
-    // Check if path should be excluded
     if (this.shouldExclude(dirPath, opts.excludePatterns)) {
       return;
     }
 
-    let entries: fs.Dirent[] = [];
-    try {
-      entries = await fs.promises.readdir(dirPath, { withFileTypes: true });
-    } catch (error) {
-      // Directory not accessible
+    const entries = await this.readDirEntries(dirPath);
+    if (!entries) {
       return;
     }
 
     for (const entry of entries) {
       const fullPath = path.join(dirPath, entry.name);
 
-      // Skip excluded paths
       if (this.shouldExclude(fullPath, opts.excludePatterns)) {
         continue;
       }
 
       if (entry.isDirectory()) {
-        // Recursively stream from subdirectory
         yield* this.streamFiles(fullPath, options, currentDepth + 1);
       } else if (entry.isFile()) {
-        try {
-          const stats = await fs.promises.stat(fullPath);
-
-          // Check min size
-          if (stats.size < opts.minSize) {
-            continue;
-          }
-
-          // Check extension if specified
-          const ext = path.extname(entry.name).toLowerCase();
-          if (opts.extensions.length > 0 && !opts.extensions.includes(ext)) {
-            continue;
-          }
-
-          const fileInfo: FileInfo = {
-            path: fullPath,
-            name: entry.name,
-            size: stats.size,
-            extension: ext,
-            isDirectory: false,
-            created: stats.birthtime,
-            modified: stats.mtime,
-            accessed: stats.atime,
-          };
-
+        const fileInfo = await this.toFileInfo(fullPath, entry.name, opts);
+        if (fileInfo) {
           yield fileInfo;
-        } catch {
-          // Skip files we can't stat
-          continue;
         }
       }
     }
+  }
+
+  private async readDirEntries(dirPath: string): Promise<fs.Dirent[] | null> {
+    try {
+      return await fs.promises.readdir(dirPath, { withFileTypes: true });
+    } catch {
+      // Directory not accessible
+      return null;
+    }
+  }
+
+  private async toFileInfo(
+    fullPath: string,
+    entryName: string,
+    opts: Required<StreamScanOptions>,
+  ): Promise<FileInfo | null> {
+    let stats;
+    try {
+      stats = await fs.promises.stat(fullPath);
+    } catch {
+      // Skip files we can't stat
+      return null;
+    }
+
+    if (stats.size < opts.minSize) {
+      return null;
+    }
+
+    const ext = path.extname(entryName).toLowerCase();
+    if (opts.extensions.length > 0 && !opts.extensions.includes(ext)) {
+      return null;
+    }
+
+    return {
+      path: fullPath,
+      name: entryName,
+      size: stats.size,
+      extension: ext,
+      isDirectory: false,
+      created: stats.birthtime,
+      modified: stats.mtime,
+      accessed: stats.atime,
+    };
   }
 
   /**
@@ -289,9 +298,7 @@ export class StreamingFileScanner {
       objectMode: true,
       async read() {
         try {
-          if (!fileGenerator) {
-            fileGenerator = self.streamFilesIterator(paths, options);
-          }
+          fileGenerator ??= self.streamFilesIterator(paths, options);
 
           const result = await fileGenerator.next();
 
@@ -386,24 +393,47 @@ export class StreamingFileScanner {
     paths: string[],
     options: StreamScanOptions = {},
   ): Promise<Map<string, FileInfo[]>> {
-    const hashMap = new Map<string, FileInfo[]>();
-    let processed = 0;
-
     // First pass: Group by size (quick filter)
+    const sizeMap = await this.groupFilesBySize(paths, options);
+
+    // Second pass: Hash files with same size
+    const hashMap = await this.hashSameSizeFiles(sizeMap, options);
+
+    // Remove entries with only one file (not duplicates)
+    for (const [hash, files] of hashMap.entries()) {
+      if (files.length < 2) {
+        hashMap.delete(hash);
+      }
+    }
+
+    return hashMap;
+  }
+
+  private async groupFilesBySize(
+    paths: string[],
+    options: StreamScanOptions,
+  ): Promise<Map<number, FileInfo[]>> {
     const sizeMap = new Map<number, FileInfo[]>();
 
     for (const scanPath of paths) {
-      const fileStream = this.streamFiles(scanPath, options);
-
-      for await (const file of fileStream) {
+      for await (const file of this.streamFiles(scanPath, options)) {
         const sizeList = sizeMap.get(file.size) || [];
         sizeList.push(file);
         sizeMap.set(file.size, sizeList);
       }
     }
 
-    // Second pass: Hash files with same size
-    for (const [size, files] of sizeMap.entries()) {
+    return sizeMap;
+  }
+
+  private async hashSameSizeFiles(
+    sizeMap: Map<number, FileInfo[]>,
+    options: StreamScanOptions,
+  ): Promise<Map<string, FileInfo[]>> {
+    const hashMap = new Map<string, FileInfo[]>();
+    let processed = 0;
+
+    for (const files of sizeMap.values()) {
       if (files.length < 2) continue; // No duplicates possible
 
       for (const file of files) {
@@ -420,13 +450,6 @@ export class StreamingFileScanner {
         } catch (error) {
           console.error(`Error hashing ${file.path}:`, error);
         }
-      }
-    }
-
-    // Remove entries with only one file (not duplicates)
-    for (const [hash, files] of hashMap.entries()) {
-      if (files.length < 2) {
-        hashMap.delete(hash);
       }
     }
 

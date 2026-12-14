@@ -1,4 +1,3 @@
-import * as os from "os";
 import si from "systeminformation";
 import { auditLogger } from "./auditLogger";
 
@@ -34,13 +33,13 @@ export interface ThreatAssessment {
 }
 
 export class BehavioralAnalyzer {
-  private behaviors = new Map<number, ProcessBehavior>();
+  private readonly behaviors = new Map<number, ProcessBehavior>();
   private readonly HISTORY_LENGTH = 20;
   private readonly SAMPLING_INTERVAL = 5000; // 5 seconds
   private monitoringInterval: NodeJS.Timeout | null = null;
 
   // Thresholds for threat detection
-  private thresholds = {
+  private readonly thresholds = {
     cryptoMiner: {
       cpuUsage: 80, // Sustained high CPU
       duration: 60000, // For 1 minute
@@ -292,7 +291,6 @@ export class BehavioralAnalyzer {
 
     const recentNetwork = behavior.networkHistory.slice(-3);
     const totalUpload = recentNetwork.reduce((sum, n) => sum + n.upload, 0);
-    const totalDownload = recentNetwork.reduce((sum, n) => sum + n.download, 0);
 
     if (totalUpload > this.thresholds.trojan.dataTransfer) {
       return true;

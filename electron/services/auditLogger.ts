@@ -13,15 +13,21 @@ export interface AuditEntry {
 }
 
 export class AuditLogger {
-  private logDir: string;
-  private currentLogFile: string;
-  private maxLogSize = 10 * 1024 * 1024; // 10MB
-  private maxLogFiles = 5;
+  private readonly logDir: string;
+  private readonly currentLogFile: string;
+  private readonly maxLogSize = 10 * 1024 * 1024; // 10MB
+  private readonly maxLogFiles = 5;
+  private initialization: Promise<void> | null = null;
 
   constructor() {
     this.logDir = path.join(app.getPath("userData"), "logs");
     this.currentLogFile = path.join(this.logDir, "audit.log");
-    this.ensureLogDirectory();
+  }
+
+  /** Lazily create the log directory; called by every public operation. */
+  private ensureInitialized(): Promise<void> {
+    this.initialization ??= this.ensureLogDirectory();
+    return this.initialization;
   }
 
   private async ensureLogDirectory(): Promise<void> {
@@ -33,7 +39,7 @@ export class AuditLogger {
   }
 
   private generateId(): string {
-    return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
   }
 
   async log(
@@ -42,6 +48,7 @@ export class AuditLogger {
     status: "success" | "failure" | "warning",
     details: Record<string, unknown> = {},
   ): Promise<void> {
+    await this.ensureInitialized();
     const entry: AuditEntry = {
       id: this.generateId(),
       timestamp: new Date().toISOString(),
@@ -99,6 +106,7 @@ export class AuditLogger {
   }
 
   async getRecentLogs(count = 100): Promise<AuditEntry[]> {
+    await this.ensureInitialized();
     try {
       const content = await fs.readFile(this.currentLogFile, "utf-8");
       const lines = content
@@ -123,6 +131,7 @@ export class AuditLogger {
   }
 
   async clearLogs(): Promise<void> {
+    await this.ensureInitialized();
     try {
       await fs.unlink(this.currentLogFile);
       // Also delete rotated logs

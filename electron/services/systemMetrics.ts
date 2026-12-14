@@ -1,8 +1,5 @@
 import * as os from "os";
 import si from "systeminformation";
-import { app } from "electron";
-import * as path from "path";
-import * as fs from "fs/promises";
 import { CONSTANTS } from "../constants";
 import { auditLogger } from "./auditLogger";
 
@@ -43,7 +40,7 @@ export interface DiskDrive {
 
 export class SystemMetricsService {
   private interval: NodeJS.Timeout | null = null;
-  private metricsHistory: SystemMetrics[] = [];
+  private readonly metricsHistory: SystemMetrics[] = [];
   private readonly maxHistoryLength = 1440; // 24 hours of minute-by-minute data
 
   // Adaptive polling
@@ -52,7 +49,7 @@ export class SystemMetricsService {
   private consecutiveIdleChecks = 0;
 
   // Caching
-  private cache = new Map<string, { value: unknown; timestamp: number }>();
+  private readonly cache = new Map<string, { value: unknown; timestamp: number }>();
   private readonly CACHE_TTL = CONSTANTS.CACHE_TTL_MS;
 
   /**
@@ -239,13 +236,6 @@ export class SystemMetricsService {
   }
 
   getHistory(timeRange: "1h" | "24h" | "7d" | "30d"): SystemMetrics[] {
-    const now = Date.now();
-    const startTime = {
-      "1h": now - 60 * 60 * 1000,
-      "24h": now - 24 * 60 * 60 * 1000,
-      "7d": now - 7 * 24 * 60 * 60 * 1000,
-      "30d": now - 30 * 24 * 60 * 60 * 1000,
-    }[timeRange];
 
     // Return appropriate slice based on time range
     // Since we collect every 5 seconds, we need to adjust

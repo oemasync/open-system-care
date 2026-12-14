@@ -1,6 +1,5 @@
 import { exec } from "child_process";
 import { promisify } from "util";
-import * as os from "os";
 import { turboModeService } from "./turboMode";
 import { ramOptimizerService } from "./ramOptimizer";
 
@@ -25,7 +24,7 @@ export class GameModeService {
   private currentGame: string | null = null;
   private suspendedProcesses: string[] = [];
 
-  private knownGames: GameInfo[] = [
+  private readonly knownGames: GameInfo[] = [
     { name: "Steam", executable: "steam.exe", processName: "steam" },
     {
       name: "Epic Games",
@@ -252,7 +251,7 @@ export class GameModeService {
           await execAsync(`pssuspend -r ${processName}`);
         } else {
           // Extract PID from format "name (pid)"
-          const match = processName.match(/\((\d+)\)/);
+          const match = /\((\d+)\)/.exec(processName);
           if (match) {
             await execAsync(`kill -CONT ${match[1]}`);
           }

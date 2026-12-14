@@ -60,3 +60,6 @@ out/
 *.njsproj
 *.sln
 *.sw?
+
+# Agent scratch (never commit)
+.iris/

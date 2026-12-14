@@ -16,7 +16,7 @@ export interface ShredResult {
 }
 
 export class FileShredderService {
-  private methods = {
+  private readonly methods = {
     standard: { passes: 1, pattern: "random" },
     secure: { passes: 3, pattern: "dod5220" },
     military: { passes: 7, pattern: "gutmann" },

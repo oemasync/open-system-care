@@ -1,6 +1,5 @@
 import { exec } from "child_process";
 import { promisify } from "util";
-import * as os from "os";
 
 const execAsync = promisify(exec);
 
@@ -14,7 +13,7 @@ export interface InternetOptimizationResult {
 
 export class InternetOptimizerService {
   // Fast public DNS servers
-  private fastDNS = [
+  private readonly fastDNS = [
     { name: "Cloudflare", primary: "1.1.1.1", secondary: "1.0.0.1" },
     { name: "Google", primary: "8.8.8.8", secondary: "8.8.4.4" },
     { name: "OpenDNS", primary: "208.67.222.222", secondary: "208.67.220.220" },

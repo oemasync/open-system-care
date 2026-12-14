@@ -147,7 +147,7 @@ export class UpdateManager {
       const result = await autoUpdater.checkForUpdates();
 
       return {
-        available: result?.updateInfo ? true : false,
+        available: result?.updateInfo !== undefined,
         info: result?.updateInfo,
       };
     } catch (error) {

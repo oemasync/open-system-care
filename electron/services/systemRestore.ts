@@ -13,10 +13,7 @@ export interface SystemRestorePoint {
 
 export class SystemRestoreService {
   private isAvailable = false;
-
-  constructor() {
-    this.checkAvailability();
-  }
+  private availabilityCheck: Promise<void> | null = null;
 
   /**
    * Check if System Restore is available on this system
@@ -40,8 +37,14 @@ export class SystemRestoreService {
    * Check if System Restore is available
    */
   async isSystemRestoreAvailable(): Promise<boolean> {
-    await this.checkAvailability();
+    await this.ensureAvailabilityChecked();
     return this.isAvailable;
+  }
+
+  /** Lazily probe availability once; called by every public operation. */
+  private ensureAvailabilityChecked(): Promise<void> {
+    this.availabilityCheck ??= this.checkAvailability();
+    return this.availabilityCheck;
   }
 
   /**
@@ -52,6 +55,7 @@ export class SystemRestoreService {
     sequenceNumber?: number;
     message: string;
   }> {
+    await this.ensureAvailabilityChecked();
     if (process.platform !== "win32") {
       return {
         success: false,
@@ -155,6 +159,7 @@ export class SystemRestoreService {
    * List available restore points
    */
   async listRestorePoints(): Promise<SystemRestorePoint[]> {
+    await this.ensureAvailabilityChecked();
     if (process.platform !== "win32" || !this.isAvailable) {
       return [];
     }
@@ -201,6 +206,7 @@ export class SystemRestoreService {
     success: boolean;
     message: string;
   }> {
+    await this.ensureAvailabilityChecked();
     if (process.platform !== "win32" || !this.isAvailable) {
       return {
         success: false,
@@ -225,7 +231,7 @@ export class SystemRestoreService {
           Where-Object { $_.SequenceNumber -eq ${sequenceNumber} }
         if ($restorePoint) {
           # This would initiate the restore (requires restart)
-          # rstrui.exe /offline:C:\Windows=Active /rp:${sequenceNumber}
+          # rstrui.exe /offline:C:\\Windows=Active /rp:${sequenceNumber}
           Write-Output "Restore point found. Restart required to complete restore."
         } else {
           Write-Output "Restore point not found"

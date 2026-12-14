@@ -2,7 +2,6 @@ import { exec } from "child_process";
 import { promisify } from "util";
 import * as os from "os";
 import * as path from "path";
-import * as fs from "fs/promises";
 import { auditLogger } from "./auditLogger";
 
 const execAsync = promisify(exec);
@@ -46,7 +45,7 @@ export class SoftwareUninstallerService {
           const { stdout } = await execAsync(`reg query "${regPath}" /s`);
           const entries = this.parseRegistryOutput(stdout, regPath);
           programs.push(...entries);
-        } catch (error) {
+        } catch {
           // Registry path might not exist or be accessible
         }
       }
@@ -77,7 +76,7 @@ export class SoftwareUninstallerService {
       const program: Partial<InstalledProgram> = {};
 
       for (const line of lines) {
-        const match = line.match(/^\s+(\w+)\s+REG_\w+\s+(.+)$/);
+        const match = /^\s+(\w+)\s+REG_\w+\s+(.+)$/.exec(line);
         if (match) {
           const [, key, value] = match;
           switch (key.toLowerCase()) {
@@ -128,56 +127,70 @@ export class SoftwareUninstallerService {
 
     try {
       // Get applications from /Applications and ~/Applications
-      const appDirs = [
-        "/Applications",
-        path.join(os.homedir(), "Applications"),
-      ];
+      const appDirs = ["/Applications", path.join(os.homedir(), "Applications")];
 
       for (const appDir of appDirs) {
-        try {
-          const { stdout } = await execAsync(`ls -la "${appDir}"`);
-          const lines = stdout.split("\n");
-
-          for (const line of lines) {
-            if (line.includes(".app")) {
-              const match = line.match(/\d+:\d+ (.+\.app)$/);
-              if (match) {
-                const appName = match[1];
-                const appPath = path.join(appDir, appName);
-
-                // Try to get app size
-                let size = 0;
-                try {
-                  const { stdout: sizeOutput } = await execAsync(
-                    `du -sk "${appPath}"`,
-                  );
-                  size = parseInt(sizeOutput.split("\t")[0]) * 1024;
-                } catch {
-                  // Size might not be available
-                }
-
-                programs.push({
-                  id: appPath,
-                  name: appName.replace(".app", ""),
-                  publisher: "Unknown",
-                  version: "Unknown",
-                  installDate: "Unknown",
-                  size,
-                  installLocation: appPath,
-                  uninstallString: `rm -rf "${appPath}"`,
-                });
-              }
-            }
-          }
-        } catch (error) {
-          // Directory might not exist
-        }
+        programs.push(...(await this.getMacProgramsInDir(appDir)));
       }
     } catch (error) {
       console.error("Error getting Mac programs:", error);
     }
 
     return programs;
+  }
+
+  private async getMacProgramsInDir(appDir: string): Promise<InstalledProgram[]> {
+    let stdout: string;
+    try {
+      ({ stdout } = await execAsync(`ls -la "${appDir}"`));
+    } catch {
+      // Directory might not exist
+      return [];
+    }
+
+    const programs: InstalledProgram[] = [];
+    for (const line of stdout.split("\n")) {
+      const program = await this.parseMacAppLine(line, appDir);
+      if (program) {
+        programs.push(program);
+      }
+    }
+    return programs;
+  }
+
+  private async parseMacAppLine(line: string, appDir: string): Promise<InstalledProgram | null> {
+    if (!line.includes(".app")) {
+      return null;
+    }
+    const match = /\d+:\d+ (.+\.app)$/.exec(line);
+    if (!match) {
+      return null;
+    }
+
+    const appName = match[1];
+    const appPath = path.join(appDir, appName);
+    const size = await this.getMacAppSize(appPath);
+
+    return {
+      id: appPath,
+      name: appName.replace(".app", ""),
+      publisher: "Unknown",
+      version: "Unknown",
+      installDate: "Unknown",
+      size,
+      installLocation: appPath,
+      uninstallString: `rm -rf "${appPath}"`,
+    };
+  }
+
+  private async getMacAppSize(appPath: string): Promise<number> {
+    try {
+      const { stdout: sizeOutput } = await execAsync(`du -sk "${appPath}"`);
+      return parseInt(sizeOutput.split("\t")[0]) * 1024;
+    } catch {
+      // Size might not be available
+      return 0;
+    }
   }
 
   private async detectPackageManager(): Promise<

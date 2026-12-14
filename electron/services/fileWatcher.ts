@@ -22,7 +22,7 @@ export class FileWatcherService {
   private recentEvents: FileWatchEvent[] = [];
   private readonly MAX_EVENTS = 100;
   private readonly RAPID_CHANGE_THRESHOLD = 10; // Events per second
-  private suspiciousPatterns = [
+  private readonly suspiciousPatterns = [
     /\.encrypted$/,
     /\.locked$/,
     /\.crypto$/,
@@ -33,7 +33,7 @@ export class FileWatcherService {
     /^\.[a-z0-9]{8}$/, // Random 8-char extension
   ];
 
-  private ransomwareCallbacks: ((
+  private readonly ransomwareCallbacks: ((
     indicators: RansomwareIndicators,
     events: FileWatchEvent[],
   ) => void)[] = [];

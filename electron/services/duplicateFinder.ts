@@ -2,6 +2,7 @@ import type { Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "path";
 import * as crypto from "crypto";
+import * as os from "os";
 
 export interface DuplicateFile {
   hash: string;
@@ -22,7 +23,7 @@ export interface DuplicateScanResult {
 }
 
 export class DuplicateFinderService {
-  private scanPaths: string[] = [];
+  private readonly scanPaths: string[];
   private readonly maxFileSize = 100 * 1024 * 1024; // 100MB max for hash comparison
   private readonly minFileSize = 1024; // 1KB min
 
@@ -66,7 +67,7 @@ export class DuplicateFinderService {
       if (files.length > 1) {
         const fileSize = files[0].size;
         // Mark all but the first as duplicates (keep the oldest)
-        const sortedFiles = files.sort(
+        const sortedFiles = [...files].sort(
           (a, b) => a.stats.mtime.getTime() - b.stats.mtime.getTime(),
         );
 
@@ -126,56 +127,51 @@ export class DuplicateFinderService {
   ): Promise<void> {
     if (depth > maxDepth) return;
 
+    let entries;
     try {
-      const entries = await fs.readdir(dirPath, { withFileTypes: true });
-
-      for (const entry of entries) {
-        const fullPath = path.join(dirPath, entry.name);
-
-        if (entry.isDirectory()) {
-          // Skip system directories
-          if (this.shouldSkipDirectory(entry.name)) continue;
-
-          await this.findFilesRecursive(
-            fullPath,
-            extensions,
-            files,
-            depth + 1,
-            maxDepth,
-          );
-        } else if (entry.isFile()) {
-          const ext = path.extname(entry.name).toLowerCase();
-
-          // Filter by extension if specified
-          if (extensions && extensions.length > 0) {
-            if (!extensions.includes(ext)) continue;
-          }
-
-          try {
-            const stats = await fs.stat(fullPath);
-
-            // Filter by size
-            if (
-              stats.size < this.minFileSize ||
-              stats.size > this.maxFileSize
-            ) {
-              continue;
-            }
-
-            files.push({
-              path: fullPath,
-              name: entry.name,
-              size: stats.size,
-              stats,
-            });
-          } catch {
-            // Skip files we can't stat
-          }
-        }
-      }
+      entries = await fs.readdir(dirPath, { withFileTypes: true });
     } catch {
       // Directory might not be accessible
+      return;
     }
+
+    for (const entry of entries) {
+      const fullPath = path.join(dirPath, entry.name);
+
+      if (entry.isDirectory()) {
+        // Skip system directories
+        if (this.shouldSkipDirectory(entry.name)) continue;
+        await this.findFilesRecursive(fullPath, extensions, files, depth + 1, maxDepth);
+      } else if (entry.isFile()) {
+        await this.collectFile(fullPath, entry.name, extensions, files);
+      }
+    }
+  }
+
+  private async collectFile(
+    fullPath: string,
+    name: string,
+    extensions: string[] | undefined,
+    files: { path: string; name: string; size: number; stats: Stats }[],
+  ): Promise<void> {
+    const ext = path.extname(name).toLowerCase();
+    if (extensions && extensions.length > 0 && !extensions.includes(ext)) {
+      return;
+    }
+
+    let stats;
+    try {
+      stats = await fs.stat(fullPath);
+    } catch {
+      // Skip files we can't stat
+      return;
+    }
+
+    if (stats.size < this.minFileSize || stats.size > this.maxFileSize) {
+      return;
+    }
+
+    files.push({ path: fullPath, name, size: stats.size, stats });
   }
 
   private shouldSkipDirectory(name: string): boolean {
@@ -241,7 +237,7 @@ export class DuplicateFinderService {
     }
 
     // Hash files with same size
-    for (const [size, files] of sizeGroups.entries()) {
+    for (const files of sizeGroups.values()) {
       for (const file of files) {
         try {
           const hash = await this.computeFileHash(file.path);
@@ -384,7 +380,5 @@ export class DuplicateFinderService {
   }
 }
 
-// Need to import os at the top
-import * as os from "os";
 
 export const duplicateFinderService = new DuplicateFinderService();

@@ -1,4 +1,4 @@
-import { Worker, isMainThread, parentPort, workerData } from "worker_threads";
+import { Worker } from "worker_threads";
 import * as path from "path";
 import * as os from "os";
 import { auditLogger } from "./auditLogger";
@@ -36,9 +36,9 @@ export class WorkerPool {
     reject: (reason: unknown) => void;
     timestamp: number;
   }> = [];
-  private busyWorkers = new Map<Worker, boolean>();
-  private options: Required<WorkerPoolOptions>;
-  private workerScript: string;
+  private readonly busyWorkers = new Map<Worker, boolean>();
+  private readonly options: Required<WorkerPoolOptions>;
+  private readonly workerScript: string;
   private isShuttingDown = false;
 
   constructor(workerScript: string, options: WorkerPoolOptions = {}) {
@@ -149,7 +149,7 @@ export class WorkerPool {
       throw new Error("Worker pool is shutting down");
     }
 
-    const taskId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    const taskId = `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 
     return new Promise((resolve, reject) => {
       const task = {
@@ -185,24 +185,20 @@ export class WorkerPool {
       (worker) => !this.busyWorkers.get(worker),
     );
 
-    if (availableWorker) {
-      const task = this.taskQueue[0];
-
-      // Check if we need more workers
-      if (!availableWorker && this.workers.length < this.options.maxWorkers) {
+    if (!availableWorker) {
+      // Grow the pool on demand when every worker is busy
+      if (this.workers.length < this.options.maxWorkers) {
         this.createWorker();
-        return;
       }
-
-      if (availableWorker) {
-        this.busyWorkers.set(availableWorker, true);
-
-        availableWorker.postMessage({
-          taskId: task.id,
-          data: task.data,
-        });
-      }
+      return;
     }
+
+    const task = this.taskQueue[0];
+    this.busyWorkers.set(availableWorker, true);
+    availableWorker.postMessage({
+      taskId: task.id,
+      data: task.data,
+    });
   }
 
   /**
@@ -460,7 +456,7 @@ parentPort.on('message', async ({ taskId, data }) => {
  */
 export class ParallelFileProcessor {
   private workerPool: WorkerPool | null = null;
-  private workerScriptPath: string;
+  private readonly workerScriptPath: string;
 
   constructor() {
     // Create a temporary worker script
@@ -478,12 +474,10 @@ export class ParallelFileProcessor {
    * Initialize the worker pool
    */
   initialize(): void {
-    if (!this.workerPool) {
-      this.workerPool = new WorkerPool(this.workerScriptPath, {
-        minWorkers: 2,
-        maxWorkers: os.cpus().length,
-      });
-    }
+    this.workerPool ??= new WorkerPool(this.workerScriptPath, {
+      minWorkers: 2,
+      maxWorkers: os.cpus().length,
+    });
   }
 
   /**

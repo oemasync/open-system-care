@@ -4,7 +4,6 @@ import * as path from "path";
 import * as fs from "fs/promises";
 import { app } from "electron";
 import { auditLogger } from "./auditLogger";
-import { formatBytes } from "../utils/formatters";
 
 const execAsync = promisify(exec);
 
@@ -18,12 +17,18 @@ export interface RegistryBackup {
 }
 
 export class RegistryBackupService {
-  private backupDir: string;
-  private maxBackups = 10;
+  private readonly backupDir: string;
+  private readonly maxBackups = 10;
+  private initialization: Promise<void> | null = null;
 
   constructor() {
     this.backupDir = path.join(app.getPath("userData"), "registry-backups");
-    this.ensureBackupDirectory();
+  }
+
+  /** Lazily create the backup directory; called by every public operation. */
+  private ensureInitialized(): Promise<void> {
+    this.initialization ??= this.ensureBackupDirectory();
+    return this.initialization;
   }
 
   private async ensureBackupDirectory(): Promise<void> {
@@ -38,6 +43,7 @@ export class RegistryBackupService {
    * Create a registry backup before making changes
    */
   async createBackup(description: string): Promise<RegistryBackup> {
+    await this.ensureInitialized();
     const timestamp = Date.now();
     const id = `reg-${timestamp}`;
     const fileName = `registry-backup-${timestamp}.reg`;
@@ -133,6 +139,7 @@ export class RegistryBackupService {
    * Restore registry from a backup
    */
   async restoreBackup(backupId: string): Promise<boolean> {
+    await this.ensureInitialized();
     try {
       const manifestPath = path.join(this.backupDir, `${backupId}.json`);
       const manifestContent = await fs.readFile(manifestPath, "utf-8");
@@ -190,6 +197,7 @@ export class RegistryBackupService {
    * List all available backups
    */
   async listBackups(): Promise<RegistryBackup[]> {
+    await this.ensureInitialized();
     try {
       const entries = await fs.readdir(this.backupDir);
       const backups: RegistryBackup[] = [];
@@ -219,6 +227,7 @@ export class RegistryBackupService {
    * Delete a specific backup
    */
   async deleteBackup(backupId: string): Promise<boolean> {
+    await this.ensureInitialized();
     try {
       const manifestPath = path.join(this.backupDir, `${backupId}.json`);
       const manifestContent = await fs.readFile(manifestPath, "utf-8");

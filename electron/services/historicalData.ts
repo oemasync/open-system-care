@@ -26,15 +26,21 @@ export interface HistoricalDataPoint {
 }
 
 export class HistoricalDataService {
-  private dataDir: string;
+  private readonly dataDir: string;
   private currentData: HistoricalDataPoint[] = [];
   private readonly maxInMemoryPoints = 2880; // 24 hours of 30-second intervals
   private saveInterval: NodeJS.Timeout | null = null;
+  private initialization: Promise<void> | null = null;
 
   constructor() {
     // Use userData directory for Electron apps
     this.dataDir = app.getPath("userData");
-    this.initializeStorage();
+  }
+
+  /** Lazily load persisted data; called by every public operation. */
+  private ensureInitialized(): Promise<void> {
+    this.initialization ??= this.initializeStorage();
+    return this.initialization;
   }
 
   private async initializeStorage() {
@@ -59,6 +65,7 @@ export class HistoricalDataService {
   }
 
   async storeMetrics(metrics: SystemMetrics) {
+    await this.ensureInitialized();
     const dataPoint: HistoricalDataPoint = {
       timestamp: Date.now(),
       cpu: {
@@ -95,6 +102,7 @@ export class HistoricalDataService {
   async getMetrics(
     timeRange: "1h" | "24h" | "7d" | "30d",
   ): Promise<HistoricalDataPoint[]> {
+    await this.ensureInitialized();
     const now = Date.now();
     const startTime = {
       "1h": now - 60 * 60 * 1000,
@@ -159,7 +167,7 @@ export class HistoricalDataService {
       const data = await fs.readFile(filePath, "utf-8");
       const parsed = JSON.parse(data);
       this.currentData = parsed.data || [];
-    } catch (error) {
+    } catch {
       // File doesn't exist or is corrupted, start fresh
       this.currentData = [];
     }
@@ -187,6 +195,7 @@ export class HistoricalDataService {
   }
 
   stop() {
+    void this.ensureInitialized();
     if (this.saveInterval) {
       clearInterval(this.saveInterval);
       this.saveInterval = null;

@@ -22,7 +22,7 @@ export class CircuitBreaker {
   private readonly monitoringPeriod: number;
 
   constructor(
-    private name: string,
+    private readonly name: string,
     options: CircuitBreakerOptions = {},
   ) {
     this.failureThreshold = options.failureThreshold || 5;

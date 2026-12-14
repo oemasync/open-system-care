@@ -7,6 +7,9 @@ import { auditLogger } from "./auditLogger";
 
 const execAsync = promisify(exec);
 
+export type StartupImpact = "low" | "medium" | "high";
+export type StartupKind = "registry" | "folder" | "task";
+
 export interface StartupProgram {
   id: string;
   name: string;
@@ -14,8 +17,8 @@ export interface StartupProgram {
   command: string;
   location: string;
   enabled: boolean;
-  impact: "low" | "medium" | "high";
-  startupType: "registry" | "folder" | "task";
+  impact: StartupImpact;
+  startupType: StartupKind;
 }
 
 export class StartupManagerService {
@@ -78,7 +81,6 @@ export class StartupManagerService {
             const parts = trimmed.split(/\s{2,}/);
             if (parts.length >= 3) {
               const name = parts[0];
-              const type = parts[1];
               const value = parts[2];
 
               programs.push({
@@ -94,7 +96,7 @@ export class StartupManagerService {
             }
           }
         }
-      } catch (error) {
+      } catch {
         // Registry key might not exist or be accessible
       }
     }
@@ -142,7 +144,7 @@ export class StartupManagerService {
             });
           }
         }
-      } catch (error) {
+      } catch {
         // Folder might not exist
       }
     }
@@ -181,7 +183,7 @@ export class StartupManagerService {
           }
         }
       }
-    } catch (error) {
+    } catch {
       // Task scheduler might not be accessible
     }
 
@@ -193,100 +195,122 @@ export class StartupManagerService {
 
     try {
       // Check LaunchAgents and LaunchDaemons
-      const launchDirs = [
-        path.join(os.homedir(), "Library", "LaunchAgents"),
-        "/Library/LaunchAgents",
-        "/Library/LaunchDaemons",
-        "/System/Library/LaunchAgents",
-        "/System/Library/LaunchDaemons",
-      ];
+      const launchDirs = this.getMacLaunchDirs();
 
       for (const dir of launchDirs) {
-        try {
-          const entries = await fs.readdir(dir);
-
-          for (const entry of entries) {
-            if (entry.endsWith(".plist")) {
-              const fullPath = path.join(dir, entry);
-
-              try {
-                // Try to parse plist file for better info
-                const plistInfo = await this.parsePlistFile(fullPath);
-
-                programs.push({
-                  id: fullPath,
-                  name: plistInfo.label || entry.replace(".plist", ""),
-                  publisher: this.extractPublisherFromPlist(plistInfo),
-                  command:
-                    plistInfo.program ||
-                    plistInfo.programArguments?.[0] ||
-                    "LaunchAgent",
-                  location: dir,
-                  enabled: await this.isLaunchAgentEnabled(fullPath),
-                  impact: this.calculateMacImpact(plistInfo),
-                  startupType: dir.includes("Daemon") ? "task" : "folder",
-                });
-              } catch {
-                // If parsing fails, add basic info
-                programs.push({
-                  id: fullPath,
-                  name: entry.replace(".plist", ""),
-                  publisher: "Unknown",
-                  command: "LaunchAgent/LaunchDaemon",
-                  location: dir,
-                  enabled: true,
-                  impact: "medium",
-                  startupType: dir.includes("Daemon") ? "task" : "folder",
-                });
-              }
-            }
-          }
-        } catch {
-          // Directory might not exist or not be accessible
-        }
+        programs.push(...(await this.getMacProgramsInDir(dir)));
       }
 
-      // Also check Login Items using osascript
-      try {
-        const { stdout } = await execAsync(
-          "osascript -e 'tell application \"System Events\" to get the name of every login item'",
-        );
-        const loginItems = stdout.trim().split(", ");
-
-        for (const item of loginItems) {
-          if (item && item !== "missing value") {
-            programs.push({
-              id: `loginitem-${item}`,
-              name: item,
-              publisher: "User Login Item",
-              command: item,
-              location: "Login Items",
-              enabled: true,
-              impact: "medium",
-              startupType: "folder",
-            });
-          }
-        }
-      } catch {
-        // May not have permission to access login items
-      }
+      programs.push(...(await this.getMacLoginItems()));
 
       await auditLogger.log("mac_startup_scan", "startupManager", "success", {
         programsFound: programs.length,
       });
     } catch (error) {
       console.error("Error getting macOS startup programs:", error);
-      await auditLogger.log(
-        "mac_startup_scan_failed",
-        "startupManager",
-        "failure",
-        {
-          error: String(error),
-        },
-      );
+      await auditLogger.log("mac_startup_scan_failed", "startupManager", "failure", {
+        error: String(error),
+      });
     }
 
     return programs;
+  }
+
+  private getMacLaunchDirs(): string[] {
+    return [
+      path.join(os.homedir(), "Library", "LaunchAgents"),
+      "/Library/LaunchAgents",
+      "/Library/LaunchDaemons",
+      "/System/Library/LaunchAgents",
+      "/System/Library/LaunchDaemons",
+    ];
+  }
+
+  private async getMacProgramsInDir(dir: string): Promise<StartupProgram[]> {
+    let entries: string[];
+    try {
+      entries = await fs.readdir(dir);
+    } catch {
+      // Directory might not exist or not be accessible
+      return [];
+    }
+
+    const programs: StartupProgram[] = [];
+    for (const entry of entries) {
+      if (!entry.endsWith(".plist")) continue;
+      programs.push(await this.buildMacStartupProgram(dir, entry));
+    }
+    return programs;
+  }
+
+  private async buildMacStartupProgram(dir: string, entry: string): Promise<StartupProgram> {
+    const startupType: StartupKind = dir.includes("Daemon") ? "task" : "folder";
+    const fullPath = path.join(dir, entry);
+
+    try {
+      // Try to parse plist file for better info
+      const plistInfo = await this.parsePlistFile(fullPath);
+      return {
+        id: fullPath,
+        name: this.plistStringField(plistInfo.label) || entry.replace(".plist", ""),
+        publisher: this.extractPublisherFromPlist(plistInfo),
+        command:
+          this.plistStringField(plistInfo.program) ||
+          this.programArgumentHead(plistInfo.programArguments) ||
+          "LaunchAgent",
+        location: dir,
+        enabled: await this.isLaunchAgentEnabled(fullPath),
+        impact: this.calculateMacImpact(plistInfo),
+        startupType,
+      };
+    } catch {
+      // If parsing fails, add basic info
+      return {
+        id: fullPath,
+        name: entry.replace(".plist", ""),
+        publisher: "Unknown",
+        command: "LaunchAgent/LaunchDaemon",
+        location: dir,
+        enabled: true,
+        impact: "medium",
+        startupType,
+      };
+    }
+  }
+
+  private plistStringField(value: string | number | boolean | undefined): string | undefined {
+    return typeof value === "string" ? value : undefined;
+  }
+
+  private programArgumentHead(value: string | number | boolean | undefined): string | undefined {
+    return Array.isArray(value) && value.length > 0 ? String(value[0]) : undefined;
+  }
+
+  private async getMacLoginItems(): Promise<StartupProgram[]> {
+    let stdout: string;
+    try {
+      ({ stdout } = await execAsync(
+        "osascript -e 'tell application \"System Events\" to get the name of every login item'",
+      ));
+    } catch {
+      // May not have permission to access login items
+      return [];
+    }
+
+    return stdout
+      .trim()
+      .split(", ")
+      .filter((item) => item && item !== "missing value")
+      .map((item) => ({
+        id: `loginitem-${item}`,
+        name: item,
+        publisher: "User Login Item",
+        command: item,
+        location: "Login Items",
+        enabled: true,
+        impact: "medium" as StartupImpact,
+        startupType: "folder" as StartupKind,
+      }));
   }
 
   /**
@@ -322,7 +346,7 @@ export class StartupManagerService {
   /**
    * Calculate impact for macOS launch agents
    */
-  private calculateMacImpact(plistInfo: Record<string, string | number | boolean | undefined>): "low" | "medium" | "high" {
+  private calculateMacImpact(plistInfo: Record<string, string | number | boolean | undefined>): StartupImpact {
     // Check for high impact indicators
     if (plistInfo.KeepAlive === true) {
       return "high";
@@ -390,14 +414,14 @@ export class StartupManagerService {
 
   private extractProgramName(name: string, command: string): string {
     // Try to extract a readable name from the command
-    const match = command.match(/\\([^\\]+)\.(exe|dll)/i);
+    const match = /\\([^\\]+)\.(exe|dll)/i.exec(command);
     if (match) {
       return match[1];
     }
     return name;
   }
 
-  private calculateImpact(command: string): "low" | "medium" | "high" {
+  private calculateImpact(command: string): StartupImpact {
     const lowerCommand = command.toLowerCase();
 
     // High impact programs

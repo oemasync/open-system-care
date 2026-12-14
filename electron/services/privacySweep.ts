@@ -16,7 +16,7 @@ export interface BrowserData {
 }
 
 export class PrivacySweepService {
-  private browsers = [
+  private readonly browsers = [
     {
       name: "Chrome",
       dataPath: this.getChromePath(),
@@ -145,70 +145,50 @@ export class PrivacySweepService {
     for (const profile of browser.profiles) {
       try {
         const profilePath =
-          profile === "*"
-            ? browser.dataPath
-            : path.join(browser.dataPath, profile);
-
-        // Scan cache
-        const cachePaths = [
-          path.join(profilePath, "Cache"),
-          path.join(profilePath, "Code Cache"),
-          path.join(profilePath, "GPUCache"),
-        ];
-
-        for (const cachePath of cachePaths) {
-          const cacheItems = await this.scanDirectory(
-            cachePath,
-            "cache",
-            browser.name,
-          );
-          items.push(...cacheItems);
-        }
-
-        // Scan cookies
-        const cookieFiles = [
-          path.join(profilePath, "Cookies"),
-          path.join(profilePath, "Network", "Cookies"),
-        ];
-
-        for (const cookieFile of cookieFiles) {
-          try {
-            const stats = await fs.stat(cookieFile);
-            items.push({
-              type: "cookies",
-              path: cookieFile,
-              size: stats.size,
-              browser: browser.name,
-            });
-          } catch {
-            // File doesn't exist
-          }
-        }
-
-        // Scan history
-        const historyFiles = [
-          path.join(profilePath, "History"),
-          path.join(profilePath, "places.sqlite"),
-        ];
-
-        for (const historyFile of historyFiles) {
-          try {
-            const stats = await fs.stat(historyFile);
-            items.push({
-              type: "history",
-              path: historyFile,
-              size: stats.size,
-              browser: browser.name,
-            });
-          } catch {
-            // File doesn't exist
-          }
-        }
+          profile === "*" ? browser.dataPath : path.join(browser.dataPath, profile);
+        items.push(...(await this.scanProfileCache(profilePath, browser.name)));
+        items.push(...(await this.scanProfileFiles(profilePath, browser.name, "cookies")));
+        items.push(...(await this.scanProfileFiles(profilePath, browser.name, "history")));
       } catch (error) {
         console.error(`Error scanning profile ${profile}:`, error);
       }
     }
 
+    return items;
+  }
+
+  private async scanProfileCache(profilePath: string, browserName: string): Promise<PrivacyItem[]> {
+    const items: PrivacyItem[] = [];
+    const cachePaths = [
+      path.join(profilePath, "Cache"),
+      path.join(profilePath, "Code Cache"),
+      path.join(profilePath, "GPUCache"),
+    ];
+    for (const cachePath of cachePaths) {
+      items.push(...(await this.scanDirectory(cachePath, "cache", browserName)));
+    }
+    return items;
+  }
+
+  private async scanProfileFiles(
+    profilePath: string,
+    browserName: string,
+    type: "cookies" | "history",
+  ): Promise<PrivacyItem[]> {
+    const fileNames =
+      type === "cookies"
+        ? [path.join(profilePath, "Cookies"), path.join(profilePath, "Network", "Cookies")]
+        : [path.join(profilePath, "History"), path.join(profilePath, "places.sqlite")];
+
+    const items: PrivacyItem[] = [];
+    for (const filePath of fileNames) {
+      try {
+        const stats = await fs.stat(filePath);
+        items.push({ type, path: filePath, size: stats.size, browser: browserName });
+      } catch {
+        // File doesn't exist
+      }
+    }
     return items;
   }
 
