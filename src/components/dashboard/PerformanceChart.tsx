@@ -50,6 +50,45 @@ const generateInitialData = (): PerformanceDataPoint[] => {
   return data;
 };
 
+// Recharts tooltip types
+interface TooltipPayloadEntry {
+  color?: string;
+  name?: string;
+  value?: number;
+}
+
+interface CustomTooltipProps {
+  active?: boolean;
+  payload?: TooltipPayloadEntry[];
+  label?: string;
+}
+
+const CustomTooltip = ({ active, payload, label }: CustomTooltipProps) => {
+  if (active && payload?.length) {
+    return (
+      <div className="bg-bg-secondary border border-border rounded-lg p-3 shadow-lg">
+        <p className="text-text-secondary text-xs mb-2">{label}</p>
+        {payload?.map((entry: TooltipPayloadEntry) => (
+          <div key={`${entry.name ?? "entry"}-${entry.value ?? 0}`} className="flex items-center gap-2 text-sm">
+            <span
+              className="w-2 h-2 rounded-full"
+              style={{ backgroundColor: entry.color }}
+            />
+            <span className="text-text-primary capitalize">
+              {entry.name}:
+            </span>
+            <span className="font-medium text-text-primary">
+              {entry.value}%
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return null;
+};
+
+
 const PerformanceChart: React.FC<PerformanceChartProps> = ({
   data: initialData,
   height = 300,
@@ -88,45 +127,6 @@ const PerformanceChart: React.FC<PerformanceChartProps> = ({
       return () => clearInterval(interval);
     }
   }, [initialData]);
-
-  // Custom tooltip
-// Recharts tooltip types
-interface TooltipPayloadEntry {
-  color?: string;
-  name?: string;
-  value?: number;
-}
-
-interface CustomTooltipProps {
-  active?: boolean;
-  payload?: TooltipPayloadEntry[];
-  label?: string;
-}
-
-const CustomTooltip = ({ active, payload, label }: CustomTooltipProps) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="bg-bg-secondary border border-border rounded-lg p-3 shadow-lg">
-          <p className="text-text-secondary text-xs mb-2">{label}</p>
-          {payload.map((entry: TooltipPayloadEntry, index: number) => (
-            <div key={index} className="flex items-center gap-2 text-sm">
-              <span
-                className="w-2 h-2 rounded-full"
-                style={{ backgroundColor: entry.color }}
-              />
-              <span className="text-text-primary capitalize">
-                {entry.name}:
-              </span>
-              <span className="font-medium text-text-primary">
-                {entry.value}%
-              </span>
-            </div>
-          ))}
-        </div>
-      );
-    }
-    return null;
-  };
 
   // Gradient definitions
   const gradients = useMemo(

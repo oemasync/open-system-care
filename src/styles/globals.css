@@ -69,6 +69,9 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  /* Firefox scrollbar styling (merged here to avoid a duplicate selector) */
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-hover) var(--bg-secondary);
 }
 
 html {
@@ -114,12 +117,6 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-tertiary);
-}
-
-/* Firefox */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-hover) var(--bg-secondary);
 }
 
 /* ============================================

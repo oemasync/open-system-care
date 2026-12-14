@@ -32,6 +32,33 @@ interface ProtectionFeature {
   critical?: boolean;
 }
 
+const SCAN_ACTIONS = [
+  "Initializing scan engine...",
+  "Scanning memory...",
+  "Checking startup items...",
+  "Scanning system files...",
+  "Analyzing registry...",
+  "Checking browser extensions...",
+];
+
+function hardeningBadgeVariant(score: number): "success" | "warning" | "danger" {
+  if (score >= 90) return "success";
+  if (score >= 70) return "warning";
+  return "danger";
+}
+
+function hardeningLabel(score: number): string {
+  if (score >= 90) return "Protected";
+  if (score >= 70) return "At Risk";
+  return "Critical";
+}
+
+function hardeningIconClass(score: number): string {
+  if (score >= 90) return "bg-success-500 shadow-success-500/20";
+  if (score >= 70) return "bg-warning-500 shadow-warning-500/20";
+  return "bg-danger-500 shadow-danger-500/20";
+}
+
 const ProtectModule: React.FC = () => {
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
@@ -101,14 +128,6 @@ const ProtectModule: React.FC = () => {
     setScanProgress(0);
     setScanComplete(false);
     setIssuesFound(0);
-    const actions = [
-      "Initializing scan engine...",
-      "Scanning memory...",
-      "Checking startup items...",
-      "Scanning system files...",
-      "Analyzing registry...",
-      "Checking browser extensions...",
-    ];
     let progress = 0;
     const interval = setInterval(
       () => {
@@ -125,8 +144,7 @@ const ProtectModule: React.FC = () => {
         }
         setScanProgress(progress);
         setCurrentAction(
-          actions[Math.floor((progress / 100) * actions.length)] ||
-            "Completing scan...",
+          SCAN_ACTIONS[Math.floor((progress / 100) * SCAN_ACTIONS.length)] || "Completing scan...",
         );
       },
       type === "quick" ? 150 : 300,
@@ -141,6 +159,80 @@ const ProtectModule: React.FC = () => {
 
   const enabledCount = protectionFeatures.filter((f) => f.enabled).length;
 
+  const renderScanOptions = () => (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="p-4 bg-bg-tertiary rounded-lg border border-border hover:border-primary-500/50 transition-colors">
+        <div className="flex items-start gap-3">
+          <div className="p-2 bg-primary-500/10 rounded-lg">
+            <Zap className="w-5 h-5 text-primary-500" />
+          </div>
+          <div className="flex-1">
+            <h4 className="font-medium text-text-primary">Quick Scan</h4>
+            <p className="text-sm text-text-secondary mt-1">Scan critical areas and running processes</p>
+            <p className="text-xs text-text-tertiary mt-2">~2 minutes</p>
+          </div>
+        </div>
+        <Button variant="primary" className="w-full mt-4" onClick={() => handleScan("quick")} leftIcon={<Search className="w-4 h-4" />}>
+          Quick Scan
+        </Button>
+      </div>
+      <div className="p-4 bg-bg-tertiary rounded-lg border border-border hover:border-primary-500/50 transition-colors">
+        <div className="flex items-start gap-3">
+          <div className="p-2 bg-primary-500/10 rounded-lg">
+            <Activity className="w-5 h-5 text-primary-500" />
+          </div>
+          <div className="flex-1">
+            <h4 className="font-medium text-text-primary">Full Scan</h4>
+            <p className="text-sm text-text-secondary mt-1">Comprehensive scan of all files and drives</p>
+            <p className="text-xs text-text-tertiary mt-2">~30-60 minutes</p>
+          </div>
+        </div>
+        <Button variant="secondary" className="w-full mt-4" onClick={() => handleScan("full")} leftIcon={<Search className="w-4 h-4" />}>
+          Full Scan
+        </Button>
+      </div>
+    </div>
+  );
+
+  const renderIssuesFound = () => (
+    <div className="space-y-4">
+      <div className="p-4 bg-danger-500/10 border border-danger-200 rounded-lg">
+        <div className="flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-danger-500 flex-shrink-0 mt-0.5" />
+          <div>
+            <h4 className="font-medium text-danger-500">Issues Detected!</h4>
+            <p className="text-sm text-text-secondary mt-1">
+              {issuesFound} security issues were found on your system. We recommend remediating them immediately.
+            </p>
+          </div>
+        </div>
+      </div>
+      <Button variant="danger" fullWidth leftIcon={<Shield className="w-4 h-4" />}>
+        Remediate All Issues
+      </Button>
+    </div>
+  );
+
+  const renderNoIssues = () => (
+    <div className="text-center py-6">
+      <div className="w-16 h-16 rounded-full bg-success-500/20 flex items-center justify-center mx-auto mb-4">
+        <Check className="w-8 h-8 text-success-500" />
+      </div>
+      <h4 className="font-semibold text-text-primary">No Issues Found</h4>
+      <p className="text-text-secondary mt-1">Your system is hardened and secure</p>
+      <Button variant="secondary" className="mt-4" onClick={() => setScanComplete(false)} leftIcon={<RefreshCw className="w-4 h-4" />}>
+        Scan Again
+      </Button>
+    </div>
+  );
+
+  const renderScanPanel = () => {
+    if (!scanComplete && !isScanning) return renderScanOptions();
+    if (scanComplete && issuesFound > 0) return renderIssuesFound();
+    if (scanComplete) return renderNoIssues();
+    return null;
+  };
+
   return (
     <div className="space-y-6">
       <Card className="relative overflow-hidden">
@@ -151,11 +243,7 @@ const ProtectModule: React.FC = () => {
               <div
                 className={cn(
                   "w-20 h-20 rounded-2xl flex items-center justify-center shadow-lg",
-                  hardeningScore >= 90
-                    ? "bg-success-500 shadow-success-500/20"
-                    : hardeningScore >= 70
-                      ? "bg-warning-500 shadow-warning-500/20"
-                      : "bg-danger-500 shadow-danger-500/20",
+                  hardeningIconClass(hardeningScore),
                 )}
               >
                 {hardeningScore >= 90 ? (
@@ -171,22 +259,12 @@ const ProtectModule: React.FC = () => {
                   Security Center
                 </h2>
                 <Badge
-                  variant={
-                    hardeningScore >= 90
-                      ? "success"
-                      : hardeningScore >= 70
-                        ? "warning"
-                        : "danger"
-                  }
+                  variant={hardeningBadgeVariant(hardeningScore)}
                   size="md"
                   dot
                   pulse={hardeningScore < 90}
                 >
-                  {hardeningScore >= 90
-                    ? "Protected"
-                    : hardeningScore >= 70
-                      ? "At Risk"
-                      : "Critical"}
+                  {hardeningLabel(hardeningScore)}
                 </Badge>
               </div>
               <p className="text-text-secondary">
@@ -277,104 +355,7 @@ const ProtectModule: React.FC = () => {
           </div>
         </CardHeader>
         <CardContent>
-          {!scanComplete && !isScanning ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 bg-bg-tertiary rounded-lg border border-border hover:border-primary-500/50 transition-colors">
-                <div className="flex items-start gap-3">
-                  <div className="p-2 bg-primary-500/10 rounded-lg">
-                    <Zap className="w-5 h-5 text-primary-500" />
-                  </div>
-                  <div className="flex-1">
-                    <h4 className="font-medium text-text-primary">
-                      Quick Scan
-                    </h4>
-                    <p className="text-sm text-text-secondary mt-1">
-                      Scan critical areas and running processes
-                    </p>
-                    <p className="text-xs text-text-tertiary mt-2">
-                      ~2 minutes
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  variant="primary"
-                  className="w-full mt-4"
-                  onClick={() => handleScan("quick")}
-                  leftIcon={<Search className="w-4 h-4" />}
-                >
-                  Quick Scan
-                </Button>
-              </div>
-              <div className="p-4 bg-bg-tertiary rounded-lg border border-border hover:border-primary-500/50 transition-colors">
-                <div className="flex items-start gap-3">
-                  <div className="p-2 bg-primary-500/10 rounded-lg">
-                    <Activity className="w-5 h-5 text-primary-500" />
-                  </div>
-                  <div className="flex-1">
-                    <h4 className="font-medium text-text-primary">Full Scan</h4>
-                    <p className="text-sm text-text-secondary mt-1">
-                      Comprehensive scan of all files and drives
-                    </p>
-                    <p className="text-xs text-text-tertiary mt-2">
-                      ~30-60 minutes
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  variant="secondary"
-                  className="w-full mt-4"
-                  onClick={() => handleScan("full")}
-                  leftIcon={<Search className="w-4 h-4" />}
-                >
-                  Full Scan
-                </Button>
-              </div>
-            </div>
-          ) : scanComplete && issuesFound > 0 ? (
-            <div className="space-y-4">
-              <div className="p-4 bg-danger-500/10 border border-danger-200 rounded-lg">
-                <div className="flex items-start gap-3">
-                  <AlertCircle className="w-5 h-5 text-danger-500 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <h4 className="font-medium text-danger-500">
-                      Issues Detected!
-                    </h4>
-                    <p className="text-sm text-text-secondary mt-1">
-                      {issuesFound} security issues were found on your system.
-                      We recommend remediating them immediately.
-                    </p>
-                  </div>
-                </div>
-              </div>
-              <Button
-                variant="danger"
-                fullWidth
-                leftIcon={<Shield className="w-4 h-4" />}
-              >
-                Remediate All Issues
-              </Button>
-            </div>
-          ) : scanComplete ? (
-            <div className="text-center py-6">
-              <div className="w-16 h-16 rounded-full bg-success-500/20 flex items-center justify-center mx-auto mb-4">
-                <Check className="w-8 h-8 text-success-500" />
-              </div>
-              <h4 className="font-semibold text-text-primary">
-                No Issues Found
-              </h4>
-              <p className="text-text-secondary mt-1">
-                Your system is hardened and secure
-              </p>
-              <Button
-                variant="secondary"
-                className="mt-4"
-                onClick={() => setScanComplete(false)}
-                leftIcon={<RefreshCw className="w-4 h-4" />}
-              >
-                Scan Again
-              </Button>
-            </div>
-          ) : null}
+          {renderScanPanel()}
         </CardContent>
       </Card>
 

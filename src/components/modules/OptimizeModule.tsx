@@ -35,6 +35,18 @@ interface DiskDrive {
   type: "SSD" | "HDD";
 }
 
+function impactBadgeVariant(impact: StartupProgram["impact"]): "danger" | "warning" | "success" {
+  if (impact === "high") return "danger";
+  if (impact === "medium") return "warning";
+  return "success";
+}
+
+function ramUsageColor(usage: number): "danger" | "warning" | "success" {
+  if (usage > 80) return "danger";
+  if (usage > 60) return "warning";
+  return "success";
+}
+
 const OptimizeModule: React.FC = () => {
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [optimizationProgress, setOptimizationProgress] = useState(0);
@@ -309,16 +321,7 @@ const OptimizeModule: React.FC = () => {
                       </div>
                     </div>
                     <div className="flex items-center gap-3 flex-shrink-0">
-                      <Badge
-                        variant={
-                          program.impact === "high"
-                            ? "danger"
-                            : program.impact === "medium"
-                              ? "warning"
-                              : "success"
-                        }
-                        size="sm"
-                      >
+                      <Badge variant={impactBadgeVariant(program.impact)} size="sm">
                         {program.impact}
                       </Badge>
                       <Switch
@@ -375,9 +378,7 @@ const OptimizeModule: React.FC = () => {
             <Progress
               value={ramUsage}
               max={100}
-              color={
-                ramUsage > 80 ? "danger" : ramUsage > 60 ? "warning" : "success"
-              }
+              color={ramUsageColor(ramUsage)}
               size="lg"
               showLabel
             />

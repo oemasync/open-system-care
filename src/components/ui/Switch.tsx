@@ -87,6 +87,7 @@ const Switch = React.forwardRef<HTMLInputElement, SwitchProps>(
           />
           <label
             htmlFor={switchId}
+            aria-label={label ?? "Toggle switch"}
             className={cn(
               config.track,
               "relative flex items-center shrink-0 cursor-pointer rounded-full",
@@ -99,7 +100,9 @@ const Switch = React.forwardRef<HTMLInputElement, SwitchProps>(
               "focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-2",
               "dark:focus-within:ring-offset-gray-900",
             )}
-          />
+          >
+            <span className="sr-only">{label ?? "Toggle switch"}</span>
+          </label>
           <span
             className={cn(
               config.thumb,

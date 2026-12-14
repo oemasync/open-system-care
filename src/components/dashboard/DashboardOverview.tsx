@@ -89,7 +89,7 @@ const StaggerContainer: React.FC<StaggerContainerProps> = ({
     <div ref={containerRef} className={className}>
       {childrenArray.map((child, index) => (
         <div
-          key={index}
+          key={React.isValidElement(child) && child.key ? child.key : index}
           className={cn(
             "transition-all duration-500 ease-out",
             isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4",
@@ -295,11 +295,12 @@ const DashboardOverview: React.FC = () => {
         staggerDelay={75}
       >
         {isLoading ? (
-          Array(4)
-            .fill(null)
-            .map((_, i) => (
-              <SkeletonLoader key={i} className="h-32 rounded-lg" />
-            ))
+          <>
+            <SkeletonLoader key="status-skeleton-1" className="h-32 rounded-lg" />
+            <SkeletonLoader key="status-skeleton-2" className="h-32 rounded-lg" />
+            <SkeletonLoader key="status-skeleton-3" className="h-32 rounded-lg" />
+            <SkeletonLoader key="status-skeleton-4" className="h-32 rounded-lg" />
+          </>
         ) : (
           <>
             <StatusCard
@@ -398,11 +399,11 @@ const DashboardOverview: React.FC = () => {
           staggerDelay={100}
         >
           {isLoading ? (
-            Array(3)
-              .fill(null)
-              .map((_, i) => (
-                <SkeletonLoader key={i} className="h-48 rounded-lg" />
-              ))
+            <>
+              <SkeletonLoader key="action-skeleton-1" className="h-48 rounded-lg" />
+              <SkeletonLoader key="action-skeleton-2" className="h-48 rounded-lg" />
+              <SkeletonLoader key="action-skeleton-3" className="h-48 rounded-lg" />
+            </>
           ) : (
             <>
               <QuickActionCard
@@ -443,11 +444,14 @@ const DashboardOverview: React.FC = () => {
           staggerDelay={75}
         >
           {isLoading
-            ? Array(6)
-                .fill(null)
-                .map((_, i) => (
-                  <SkeletonLoader key={i} className="h-32 rounded-lg" />
-                ))
+            ? [
+                <SkeletonLoader key="module-skeleton-1" className="h-32 rounded-lg" />,
+                <SkeletonLoader key="module-skeleton-2" className="h-32 rounded-lg" />,
+                <SkeletonLoader key="module-skeleton-3" className="h-32 rounded-lg" />,
+                <SkeletonLoader key="module-skeleton-4" className="h-32 rounded-lg" />,
+                <SkeletonLoader key="module-skeleton-5" className="h-32 rounded-lg" />,
+                <SkeletonLoader key="module-skeleton-6" className="h-32 rounded-lg" />,
+              ]
             : moduleShortcuts.map((item) => (
                 <button
                   key={item.id}

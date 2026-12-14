@@ -66,29 +66,15 @@ const StatusCard: React.FC<StatusCardProps> = ({
     return `M ${points.join(" L ")}`;
   };
 
-  return (
-    <div
-      onClick={onClick}
-      onKeyDown={
-        onClick
-          ? (e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onClick();
-              }
-            }
-          : undefined
-      }
-      role={onClick ? "button" : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      className={cn(
-        "bg-bg-secondary border border-border rounded-lg p-4",
-        "transition-all duration-200",
-        onClick &&
-          "cursor-pointer hover:border-border-hover hover:shadow-theme",
-        className,
-      )}
-    >
+  const cardClassName = cn(
+    "bg-bg-secondary border border-border rounded-lg p-4",
+    "transition-all duration-200",
+    onClick &&
+      "cursor-pointer hover:border-border-hover hover:shadow-theme",
+    className,
+  );
+  const cardContent = (
+    <>
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-3">
           <div
@@ -148,8 +134,18 @@ const StatusCard: React.FC<StatusCardProps> = ({
           <span className="text-xs text-text-tertiary">vs last hour</span>
         </div>
       )}
-    </div>
+    </>
   );
+
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={cn(cardClassName, "text-left w-full")}>
+        {cardContent}
+      </button>
+    );
+  }
+
+  return <div className={cardClassName}>{cardContent}</div>;
 };
 
 export default StatusCard;

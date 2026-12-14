@@ -41,6 +41,44 @@ interface ScanItem {
   selected: boolean;
 }
 
+const SCAN_ACTIONS = [
+  "Scanning temporary files...",
+  "Checking browser cache...",
+  "Analyzing system logs...",
+  "Scanning registry...",
+  "Checking privacy traces...",
+  "Analyzing large files...",
+];
+
+const MOCK_SCAN_RESULTS: ScanResult[] = [
+  {
+    category: "Temporary Files",
+    items: [
+      { id: "1", name: "Windows Temp Files", path: "C:\\Windows\\Temp", size: "245 MB", selected: true },
+      { id: "2", name: "User Temp Files", path: "C:\\Users\\Admin\\AppData\\Local\\Temp", size: "128 MB", selected: true },
+    ],
+  },
+  {
+    category: "Browser Cache",
+    items: [
+      { id: "3", name: "Chrome Cache", path: "...\\Chrome\\User Data\\Cache", size: "312 MB", selected: true },
+      { id: "4", name: "Firefox Cache", path: "...\\Firefox\\Profiles\\cache2", size: "89 MB", selected: true },
+    ],
+  },
+];
+
+function applyScanResults(features: CleanFeature[]): CleanFeature[] {
+  return features.map((f) => ({
+    ...f,
+    issues: f.checked ? Math.floor(Math.random() * 100) + 10 : 0,
+    size: f.checked ? `${(Math.random() * 2 + 0.1).toFixed(1)} GB` : "0 MB",
+  }));
+}
+
+function clearFeatureIssues(features: CleanFeature[]): CleanFeature[] {
+  return features.map((f) => ({ ...f, issues: 0, size: "0 MB" }));
+}
+
 const CleanModule: React.FC = () => {
   const [isScanning, setIsScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
@@ -105,100 +143,41 @@ const CleanModule: React.FC = () => {
     setCleanComplete(false);
     setIssuesFound(0);
 
-    const actions = [
-      "Scanning temporary files...",
-      "Checking browser cache...",
-      "Analyzing system logs...",
-      "Scanning registry...",
-      "Checking privacy traces...",
-      "Analyzing large files...",
-    ];
-
     let progress = 0;
     const interval = setInterval(() => {
       progress += Math.random() * 15;
       if (progress >= 100) {
         progress = 100;
         clearInterval(interval);
-
-        // Simulate scan results
-        const mockIssues = Math.floor(Math.random() * 500) + 100;
-        setIssuesFound(mockIssues);
-        setScanComplete(true);
-        setIsScanning(false);
-
-        setFeatures((prev) =>
-          prev.map((f) => ({
-            ...f,
-            issues: f.checked ? Math.floor(Math.random() * 100) + 10 : 0,
-            size: f.checked
-              ? `${(Math.random() * 2 + 0.1).toFixed(1)} GB`
-              : "0 MB",
-          })),
-        );
-
-        setScanResults([
-          {
-            category: "Temporary Files",
-            items: [
-              {
-                id: "1",
-                name: "Windows Temp Files",
-                path: "C:\\Windows\\Temp",
-                size: "245 MB",
-                selected: true,
-              },
-              {
-                id: "2",
-                name: "User Temp Files",
-                path: "C:\\Users\\Admin\\AppData\\Local\\Temp",
-                size: "128 MB",
-                selected: true,
-              },
-            ],
-          },
-          {
-            category: "Browser Cache",
-            items: [
-              {
-                id: "3",
-                name: "Chrome Cache",
-                path: "...\\Chrome\\User Data\\Cache",
-                size: "312 MB",
-                selected: true,
-              },
-              {
-                id: "4",
-                name: "Firefox Cache",
-                path: "...\\Firefox\\Profiles\\cache2",
-                size: "89 MB",
-                selected: true,
-              },
-            ],
-          },
-        ]);
+        finishScan();
       }
 
       setScanProgress(progress);
       setCurrentAction(
-        actions[Math.floor((progress / 100) * actions.length)] ||
-          "Finalizing...",
+        SCAN_ACTIONS[Math.floor((progress / 100) * SCAN_ACTIONS.length)] || "Finalizing...",
       );
     }, 200);
+  };
+
+  const finishScan = () => {
+    setIssuesFound(Math.floor(Math.random() * 500) + 100);
+    setScanComplete(true);
+    setIsScanning(false);
+    setFeatures((prev) => applyScanResults(prev));
+    setScanResults(MOCK_SCAN_RESULTS);
+  };
+
+  const finishClean = () => {
+    setIsCleaning(false);
+    setCleanComplete(true);
+    setFeatures((prev) => clearFeatureIssues(prev));
+    setIssuesFound(0);
   };
 
   const handleClean = () => {
     setIsCleaning(true);
     setCurrentAction("Cleaning selected items...");
-
-    setTimeout(() => {
-      setIsCleaning(false);
-      setCleanComplete(true);
-      setFeatures((prev) =>
-        prev.map((f) => ({ ...f, issues: 0, size: "0 MB" })),
-      );
-      setIssuesFound(0);
-    }, 3000);
+    setTimeout(finishClean, 3000);
   };
 
   const handleRescan = () => {
@@ -382,9 +361,9 @@ const CleanModule: React.FC = () => {
             </h3>
           </CardHeader>
           <CardContent className="space-y-4">
-            {scanResults.map((result, idx) => (
+            {scanResults.map((result) => (
               <div
-                key={idx}
+                key={result.category}
                 className="border border-border rounded-lg overflow-hidden"
               >
                 <div className="bg-bg-tertiary px-4 py-2 flex items-center justify-between">

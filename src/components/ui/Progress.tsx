@@ -1,7 +1,7 @@
 import React from "react";
 import { cn } from "../../utils/cn";
 
-export interface ProgressProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface ProgressProps extends Omit<React.HTMLAttributes<HTMLDivElement>, "color"> {
   value: number;
   max?: number;
   size?: "sm" | "md" | "lg";
@@ -12,7 +12,7 @@ export interface ProgressProps extends React.HTMLAttributes<HTMLDivElement> {
   striped?: boolean;
 }
 
-const Progress = React.forwardRef<HTMLDivElement, ProgressProps>(
+const Progress = React.forwardRef<HTMLProgressElement, ProgressProps>(
   (
     {
       value,
@@ -46,34 +46,23 @@ const Progress = React.forwardRef<HTMLDivElement, ProgressProps>(
     const labelText = `${Math.round(percentage)}%`;
 
     return (
-      <div ref={ref} className={cn("w-full", className)} {...props}>
-        <div
+      <div className={cn("w-full", className)} {...(props as React.HTMLAttributes<HTMLDivElement>)}>
+        <progress
+          ref={ref}
           className={cn(
-            "w-full bg-bg-tertiary rounded-full overflow-hidden",
+            "progress-bar w-full rounded-full overflow-hidden appearance-none bg-bg-tertiary",
             sizeClasses[size],
+            colorClasses[color],
+            animated && "transition-all duration-500",
+            striped && "progress-striped",
           )}
-        >
-          <div
-            className={cn(
-              "h-full rounded-full transition-all duration-300 ease-out",
-              colorClasses[color],
-              animated && "transition-all duration-500",
-              striped && "progress-striped",
-            )}
-            style={{ width: `${percentage}%` }}
-            role="progressbar"
-            aria-valuenow={value}
-            aria-valuemin={0}
-            aria-valuemax={max}
-            aria-label={`Progress: ${labelText}`}
-          >
-            {showLabel && labelPosition === "inside" && size === "lg" && (
-              <span className="flex items-center justify-center h-full text-xs font-medium text-white">
-                {labelText}
-              </span>
-            )}
-          </div>
-        </div>
+          value={value}
+          max={max}
+          aria-label={`Progress: ${labelText}`}
+        />
+        {showLabel && labelPosition === "inside" && size === "lg" && (
+          <span className="sr-only">{labelText}</span>
+        )}
         {showLabel && labelPosition === "outside" && (
           <div className="flex justify-between mt-1">
             <span className="text-xs text-text-secondary">Progress</span>
