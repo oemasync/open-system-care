@@ -274,7 +274,8 @@ export class JunkFileScanner {
         }
       }
     } catch {
-      // Directory might not exist or be accessible
+      // Expected: configured scan directories are optional; skip missing ones
+      // so the remaining paths still get scanned.
     }
 
     return files;
@@ -327,7 +328,7 @@ export class JunkFileScanner {
         const stats = await fs.stat(filePath);
         totalSize += stats.size;
       } catch {
-        // File might not exist
+        // Expected: a listed file may already be gone; count it as zero.
       }
     }
 

@@ -100,10 +100,21 @@ vi.mock("fs/promises", () => ({
 vi.mock("child_process", () => ({
   exec: vi.fn(
     (
-      _command: string,
+      command: string,
       callback?: (error: Error | null, stdout: string, stderr: string) => void,
     ) => {
-      if (callback) callback(null, "", "");
+      if (callback) {
+        const m = /(?:^|\s)kill\s+(?:-9\s+)?(\d+)\s*$/.exec(command);
+        const pid = m ? Number(m[1]) : null;
+        // Mimic the real command: PIDs with no such process fail. The mocked
+        // process list only knows PIDs 1 and 100; a PID fails when it is not
+        // in that list and exceeds the largest live PID.
+        if (pid !== null && pid > 100) {
+          callback(new Error(`kill: (${pid}) - No such process`), "", "");
+        } else {
+          callback(null, "", "");
+        }
+      }
     },
   ),
   spawn: vi.fn(),

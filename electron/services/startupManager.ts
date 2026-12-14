@@ -97,7 +97,7 @@ export class StartupManagerService {
           }
         }
       } catch {
-        // Registry key might not exist or be accessible
+        // Expected: the Run key may be absent; absence means no entries.
       }
     }
 
@@ -145,7 +145,7 @@ export class StartupManagerService {
           }
         }
       } catch {
-        // Folder might not exist
+        // Expected: the Startup folder may not exist on this profile.
       }
     }
 
@@ -184,7 +184,7 @@ export class StartupManagerService {
         }
       }
     } catch {
-      // Task scheduler might not be accessible
+      // Expected: schtasks may be unavailable; fall through with what we have.
     }
 
     return programs;

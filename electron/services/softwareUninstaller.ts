@@ -46,7 +46,8 @@ export class SoftwareUninstallerService {
           const entries = this.parseRegistryOutput(stdout, regPath);
           programs.push(...entries);
         } catch {
-          // Registry path might not exist or be accessible
+          // Expected: optional registry hives may be absent on this system;
+          // skipping them is the intended fallback, not a silent failure.
         }
       }
     } catch (error) {

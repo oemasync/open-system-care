@@ -49,7 +49,11 @@ export class RAMOptimizerService {
 
   async getRunningProcesses(): Promise<ProcessInfo[]> {
     try {
-      const processes = await si.processes();
+      const [processes, mem] = await Promise.all([si.processes(), si.mem()]);
+      // si.mem() reports bytes while process memRss is in KB; convert so both
+      // sides of the percentage use the same unit. Fall back to os.totalmem().
+      const totalMemoryKb =
+        mem.total > 0 ? mem.total / 1024 : os.totalmem() / 1024;
 
       return processes.list
         .filter((p) => p.memRss > 10) // Only processes using more than 10MB
@@ -58,9 +62,7 @@ export class RAMOptimizerService {
           name: p.name,
           cpu: p.cpu,
           memory: Math.round(p.memRss / 1024), // Convert to MB
-          memoryPercent: p.memRss
-            ? (p.memRss / (os.totalmem() / 1024)) * 100
-            : 0,
+          memoryPercent: p.memRss ? (p.memRss / totalMemoryKb) * 100 : 0,
           isSystem: p.pid < 1000 || p.command?.includes("system") || false,
           path: p.command,
         }))
@@ -199,6 +201,12 @@ export class RAMOptimizerService {
   }
 
   async killProcess(pid: number): Promise<boolean> {
+    // A negative or zero PID targets a process group, so reject it outright
+    // instead of passing it to the shell.
+    if (!Number.isInteger(pid) || pid <= 0) {
+      console.error(`Refusing to terminate process with invalid PID: ${pid}`);
+      return false;
+    }
     try {
       await this.killProcessByPlatform(pid);
       return true;
